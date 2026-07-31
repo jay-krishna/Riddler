@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#f3f0f7" />
+<meta name="description" content="Encrypt and decrypt secrets with a passphrase, entirely in your browser. Nothing is uploaded." />
+<title>Riddler — encrypt &amp; decrypt</title>
+
+<!-- PWA -->
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="application-name" content="Riddler" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="default" />
+<meta name="apple-mobile-web-app-title" content="Riddler" />
+<link rel="apple-touch-icon" href="images/apple-touch-icon.png" />
+<link rel="icon" type="image/svg+xml" href="images/favicon.svg" />
+<link rel="icon" type="image/png" sizes="32x32" href="images/favicon-32.png" />
+<link rel="icon" type="image/png" sizes="16x16" href="images/favicon-16.png" />
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,500..700&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+<style>
+  /* ---------- Theme tokens ---------- */
+  :root {
+    --bg: #f3f0f7;
+    --glow-a: rgba(15, 157, 120, .12);
+    --glow-b: rgba(123, 63, 242, .12);
+    --surface: #ffffff;
+    --surface-2: #f5f1fa;
+    --ink: #241b2e;
+    --muted: #6c6377;
+    --border: #e7e0ef;
+    --seg-bg: #ece6f3;
+    --accent: #0f9d78;
+    --accent-2: #7b3ff2;
+    --danger: #d1435b;
+    --success: #0f9d78;
+    --ring: rgba(15, 157, 120, .32);
+    --shadow: 0 22px 55px -26px rgba(36, 27, 46, .32);
+    --shadow-sm: 0 6px 16px -10px rgba(36, 27, 46, .35);
+  }
+  [data-theme="dark"] {
+    --bg: #140e1e;
+    --glow-a: rgba(47, 214, 163, .16);
+    --glow-b: rgba(177, 139, 255, .16);
+    --surface: #1f1830;
+    --surface-2: #271e3a;
+    --ink: #f2ecf8;
+    --muted: #a99fbb;
+    --border: #352a49;
+    --seg-bg: #271e3a;
+    --accent: #2fd6a3;
+    --accent-2: #b18bff;
+    --danger: #ff6b81;
+    --success: #2fd6a3;
+    --ring: rgba(47, 214, 163, .40);
+    --shadow: 0 26px 60px -28px rgba(0, 0, 0, .78);
+    --shadow-sm: 0 8px 22px -12px rgba(0, 0, 0, .7);
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    font-family: "Hanken Grotesk", system-ui, -apple-system, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    background-image:
+      radial-gradient(60% 55% at 12% 0%, var(--glow-a), transparent 60%),
+      radial-gradient(55% 50% at 92% 8%, var(--glow-b), transparent 55%);
+    background-attachment: fixed;
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.5;
+    transition: background-color .4s ease, color .4s ease;
+    padding: max(18px, env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom));
+    display: flex;
+    justify-content: center;
+  }
+
+  .app {
+    width: 100%;
+    max-width: 500px;
+    margin-top: clamp(8px, 4vh, 40px);
+  }
+
+  /* ---------- Header ---------- */
+  .top {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 22px;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+
+  .badge {
+    position: relative;
+    width: 54px; height: 54px;
+    flex: none;
+    border-radius: 17px;
+    background: linear-gradient(140deg, var(--accent), var(--accent-2));
+    box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255, 255, 255, .35);
+    display: grid; place-items: center;
+    overflow: visible;
+  }
+  .badge__q {
+    font-family: "Fraunces", serif;
+    font-style: italic;
+    font-weight: 600;
+    font-size: 38px;
+    line-height: 1;
+    color: #fff;
+    transform: rotate(-7deg) translateY(1px);
+    text-shadow: 0 2px 6px rgba(0, 0, 0, .22);
+  }
+  .badge__spark {
+    position: absolute;
+    top: -5px; right: -5px;
+    width: 18px; height: 18px;
+    color: #fff;
+    filter: drop-shadow(0 1px 3px rgba(123, 63, 242, .5));
+    animation: twinkle 2.8s ease-in-out infinite;
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: .55; transform: scale(.82) rotate(0deg); }
+    50%      { opacity: 1;   transform: scale(1) rotate(24deg); }
+  }
+
+  .brand__name {
+    font-family: "Fraunces", serif;
+    font-weight: 600;
+    font-size: 27px;
+    letter-spacing: -.01em;
+    margin: 0;
+    line-height: 1.05;
+  }
+  .brand__tag {
+    margin: 2px 0 0;
+    font-size: 13.5px;
+    font-style: italic;
+    font-family: "Fraunces", serif;
+    color: var(--muted);
+  }
+
+  /* ---------- Theme toggle ---------- */
+  .theme-btn {
+    flex: none;
+    width: 46px; height: 46px;
+    border-radius: 50%;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+    display: grid; place-items: center;
+    box-shadow: var(--shadow-sm);
+    transition: transform .2s ease, background-color .3s ease, border-color .3s ease;
+  }
+  .theme-btn:hover { transform: translateY(-1px); }
+  .theme-btn:active { transform: scale(.94); }
+  .theme-btn svg { width: 21px; height: 21px; }
+  .icon-sun { display: none; }
+  [data-theme="dark"] .icon-sun { display: block; }
+  [data-theme="dark"] .icon-moon { display: none; }
+
+  /* ---------- Install button ---------- */
+  .top__actions { display: flex; align-items: center; gap: 10px; flex: none; }
+  .install-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    height: 46px; padding: 0 15px;
+    border-radius: 23px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: inherit; font-weight: 600; font-size: 14px;
+    cursor: pointer;
+    box-shadow: var(--shadow-sm);
+    transition: transform .2s ease, border-color .3s ease, color .2s ease;
+  }
+  .install-btn[hidden] { display: none; }
+  .install-btn:hover { transform: translateY(-1px); border-color: var(--accent); color: var(--accent); }
+  .install-btn:active { transform: scale(.96); }
+  .install-btn svg { width: 17px; height: 17px; }
+
+  /* ---------- Card ---------- */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 26px;
+    padding: 22px 20px 24px;
+    box-shadow: var(--shadow);
+    animation: rise .5s cubic-bezier(.2, .7, .2, 1) both;
+    transition: background-color .4s ease, border-color .4s ease;
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ---------- Segmented control ---------- */
+  .seg {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 5px;
+    border-radius: 16px;
+    background: var(--seg-bg);
+    margin-bottom: 22px;
+  }
+  .seg__thumb {
+    position: absolute;
+    top: 5px; left: 5px;
+    height: calc(100% - 10px);
+    width: calc((100% - 10px) / 2);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow-sm);
+    transition: transform .3s cubic-bezier(.4, 0, .2, 1);
+  }
+  .app[data-mode="encrypt"] .seg__thumb { transform: translateX(100%); }
+  .seg__btn {
+    position: relative;
+    z-index: 1;
+    appearance: none;
+    border: none;
+    background: none;
+    cursor: pointer;
+    padding: 11px 8px;
+    border-radius: 12px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: color .25s ease;
+  }
+  .seg__btn svg { width: 17px; height: 17px; }
+  .seg__btn[aria-selected="true"] { color: var(--ink); }
+
+  /* ---------- Views ---------- */
+  .view { display: none; }
+  .view.is-active { display: block; }
+
+  /* ---------- Fields ---------- */
+  .field { margin-bottom: 16px; }
+  .field__label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: .01em;
+    margin-bottom: 3px;
+  }
+  .field__hint {
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+
+  .input-wrap { position: relative; }
+  .input {
+    width: 100%;
+    font-family: inherit;
+    font-size: 16px; /* >=16px stops iOS zoom on focus */
+    color: var(--ink);
+    background: var(--surface-2);
+    border: 1.5px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 16px;
+    transition: border-color .2s ease, box-shadow .2s ease, background-color .3s ease;
+    outline: none;
+  }
+  .input::placeholder { color: var(--muted); opacity: .7; }
+  .input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px var(--ring);
+  }
+  .input-wrap .input { padding-right: 50px; }
+
+  textarea.input {
+    resize: vertical;
+    min-height: 128px;
+    line-height: 1.55;
+  }
+  .mono {
+    font-family: "IBM Plex Mono", ui-monospace, monospace;
+    font-size: 13.5px;
+    letter-spacing: .01em;
+    word-break: break-all;
+  }
+
+  .reveal {
+    position: absolute;
+    top: 8px; right: 8px;
+    width: 36px; height: 36px;
+    border: none;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+    display: grid; place-items: center;
+    transition: color .2s ease, background-color .2s ease;
+  }
+  .reveal:hover { color: var(--ink); background: var(--border); }
+  .reveal svg { width: 19px; height: 19px; }
+  .reveal .eye-off { display: none; }
+  .reveal.is-on .eye-on { display: none; }
+  .reveal.is-on .eye-off { display: block; }
+
+  /* ---------- Result blocks ---------- */
+  .result {
+    border-top: 1px dashed var(--border);
+    padding-top: 18px;
+    margin-top: 4px;
+    animation: rise .35s ease both;
+  }
+  .result[hidden] { display: none; }
+  .meta {
+    margin-top: 9px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .meta svg { width: 14px; height: 14px; color: var(--success); }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    appearance: none;
+    font-family: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    border-radius: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    transition: transform .12s ease, box-shadow .2s ease, background-color .2s ease, opacity .2s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .btn svg { width: 19px; height: 19px; }
+  .btn:active { transform: scale(.98); }
+  .btn:disabled { cursor: default; opacity: .65; }
+
+  .btn--primary {
+    position: relative;
+    width: 100%;
+    margin-top: 6px;
+    padding: 16px;
+    font-size: 16px;
+    color: #fff;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    box-shadow: 0 12px 26px -12px color-mix(in srgb, var(--accent-2) 70%, transparent);
+  }
+  .btn--primary:hover:not(:disabled) { transform: translateY(-1px); }
+  .btn--primary.is-loading { color: transparent; }
+  .btn--primary.is-loading::after {
+    content: "";
+    position: absolute;
+    width: 21px; height: 21px;
+    border: 2.5px solid rgba(255, 255, 255, .45);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .btn--ghost {
+    padding: 13px;
+    font-size: 14.5px;
+    color: var(--ink);
+    background: var(--surface-2);
+    border: 1.5px solid var(--border);
+  }
+  .btn--ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn--ghost:hover svg { color: var(--accent); }
+
+  /* ---------- Notice (insecure context) ---------- */
+  .notice {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--danger) 12%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+    color: var(--ink);
+    font-size: 13px;
+  }
+  .notice[hidden] { display: none; }
+
+  /* ---------- Toasts ---------- */
+  .toasts {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    z-index: 50;
+    width: max-content;
+    max-width: calc(100vw - 32px);
+    pointer-events: none;
+  }
+  .toast {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+    animation: toast-in .28s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  .toast.out { animation: toast-out .25s ease forwards; }
+  .toast__dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    flex: none;
+    background: var(--muted);
+  }
+  .toast--success .toast__dot { background: var(--success); }
+  .toast--error .toast__dot { background: var(--danger); }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(14px) scale(.96); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+  @keyframes toast-out {
+    to { opacity: 0; transform: translateY(10px) scale(.96); }
+  }
+
+  .footnote {
+    text-align: center;
+    margin: 18px 4px 0;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+
+  @media (max-width: 380px) {
+    .card { padding: 18px 15px 20px; border-radius: 22px; }
+    .brand__name { font-size: 24px; }
+    .badge { width: 48px; height: 48px; }
+    .badge__q { font-size: 33px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: .01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: .01ms !important;
+    }
+  }
+</style>
+</head>
+
+<body>
+<div class="app" data-mode="decrypt">
+
+  <header class="top">
+    <div class="brand">
+      <div class="badge" aria-hidden="true">
+        <span class="badge__q">?</span>
+        <svg class="badge__spark" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 0c.7 5.6 5.7 10.6 12 12-6.3 1.4-11.3 6.4-12 12-.7-5.6-5.7-10.6-12-12C6.3 10.6 11.3 5.6 12 0z"/>
+        </svg>
+      </div>
+      <div>
+        <h1 class="brand__name">Riddler</h1>
+        <p class="brand__tag">Riddle me this !</p>
+      </div>
+    </div>
+
+    <div class="top__actions">
+      <button class="install-btn" id="installBtn" type="button" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m8 11 4 4 4-4"/><path d="M4 21h16"/></svg>
+        Install
+      </button>
+      <button class="theme-btn" id="themeBtn" type="button" aria-label="Switch color theme">
+        <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="card">
+    <!-- Mode switch -->
+    <div class="seg" role="tablist" aria-label="Mode">
+      <span class="seg__thumb" aria-hidden="true"></span>
+      <button class="seg__btn" id="tabDecrypt" role="tab" aria-selected="true" data-mode="decrypt">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+        Decrypt
+      </button>
+      <button class="seg__btn" id="tabEncrypt" role="tab" aria-selected="false" data-mode="encrypt">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        Encrypt
+      </button>
+    </div>
+
+    <!-- ===== DECRYPT ===== -->
+    <section class="view is-active" id="viewDecrypt" role="tabpanel" aria-label="Decrypt">
+      <div class="field">
+        <label class="field__label" for="decCipher">Cipher</label>
+        <div class="field__hint">The secret key you locked it with.</div>
+        <div class="input-wrap">
+          <input class="input" id="decCipher" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter your cipher key" />
+          <button class="reveal" type="button" data-target="decCipher" aria-label="Show cipher">
+            <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field__label" for="decBlob">Encrypted Password</label>
+        <div class="field__hint">Paste the encrypted text here.</div>
+        <textarea class="input mono" id="decBlob" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste the encrypted string…"></textarea>
+      </div>
+
+      <button class="btn btn--primary" id="decAction" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>
+        <span>Decrypt</span>
+      </button>
+
+      <div class="field result" id="decResult" hidden>
+        <label class="field__label" for="decOut">Password</label>
+        <div class="field__hint">Your revealed secret.</div>
+        <div class="input-wrap">
+          <input class="input" id="decOut" type="password" readonly />
+          <button class="reveal" type="button" data-target="decOut" aria-label="Show password">
+            <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== ENCRYPT ===== -->
+    <section class="view" id="viewEncrypt" role="tabpanel" aria-label="Encrypt">
+      <div class="field">
+        <label class="field__label" for="encPw">Password</label>
+        <div class="field__hint">The secret you want to protect.</div>
+        <div class="input-wrap">
+          <input class="input" id="encPw" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Enter the secret to hide" />
+          <button class="reveal" type="button" data-target="encPw" aria-label="Show password">
+            <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field__label" for="encCipher">Cipher</label>
+        <div class="field__hint">The key used to lock it — you'll need it to unlock.</div>
+        <div class="input-wrap">
+          <input class="input" id="encCipher" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Choose a cipher key" />
+          <button class="reveal" type="button" data-target="encCipher" aria-label="Show cipher">
+            <svg class="eye-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <button class="btn btn--primary" id="encAction" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+        <span>Encrypt</span>
+      </button>
+
+      <div class="field result" id="encResult" hidden>
+        <label class="field__label" for="encOut">Encrypted Password</label>
+        <div class="field__hint">Copy this and keep it safe — the cipher is not stored inside it.</div>
+        <textarea class="input mono" id="encOut" readonly></textarea>
+        <div class="meta" id="encMeta"></div>
+      </div>
+    </section>
+
+    <!-- Shared actions -->
+    <div class="actions">
+      <button class="btn btn--ghost" id="copyBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        <span id="copyLabel">Copy password</span>
+      </button>
+      <button class="btn btn--ghost" id="resetBtn" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+        <span>Reset</span>
+      </button>
+    </div>
+
+    <div class="notice" id="secureNotice" hidden>
+      Encryption needs a secure page. Open this over <strong>https://</strong> or <strong>localhost</strong>.
+    </div>
+  </main>
+
+  <p class="footnote">Everything runs in your browser · AES‑256‑GCM · nothing is sent anywhere</p>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite" aria-atomic="true"></div>
+
+<script>
+/* ============================================================
+   Crypto core — Web Crypto, AES-256-GCM + PBKDF2 (SHA-256).
+   Blob layout (before Base64):
+     [version:1][iterations:4 BE][salt:16][iv:12][ciphertext+tag]
+   Adaptive iterations tuned to this device, no permissions.
+   ============================================================ */
+const MIN_ITERATIONS = 300000;
+const DEFAULT_ITERATIONS = 310000;
+const TARGET_MS = 500;
+const MAX_ITERATIONS = 1000000;
+const CALIBRATION_SAMPLE = 100000;
+const VERSION = 1, SALT_BYTES = 16, IV_BYTES = 12, KEY_BITS = 256, HEADER_BYTES = 5;
+
+let _cachedIterations = null;
+
+function bytesToBase64(bytes) {
+  let bin = "";
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+}
+function base64ToBytes(b64) {
+  const clean = b64.trim().replace(/\s+/g, "");
+  const bin = atob(clean);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function deriveKey(password, salt, iterations) {
+  const baseKey = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations, hash: "SHA-256" },
+    baseKey,
+    { name: "AES-GCM", length: KEY_BITS },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+async function calibrateIterations() {
+  if (_cachedIterations !== null) return _cachedIterations;
+  const now = () => (performance && performance.now ? performance.now() : Date.now());
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+  let best = Infinity;
+  for (let i = 0; i < 2; i++) {
+    const t = now();
+    await deriveKey("calibration", salt, CALIBRATION_SAMPLE);
+    best = Math.min(best, now() - t);
+  }
+  let iter = Math.floor((CALIBRATION_SAMPLE / Math.max(best, 0.1)) * TARGET_MS);
+  iter = Math.floor(iter / 10000) * 10000;
+  iter = Math.max(MIN_ITERATIONS, Math.min(iter, MAX_ITERATIONS));
+  _cachedIterations = iter;
+  return iter;
+}
+
+async function encryptText(plaintext, password) {
+  const iterations = await calibrateIterations();
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_BYTES));
+  const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const key = await deriveKey(password, salt, iterations);
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(plaintext))
+  );
+  const header = new Uint8Array(HEADER_BYTES);
+  header[0] = VERSION;
+  new DataView(header.buffer).setUint32(1, iterations, false);
+
+  const packed = new Uint8Array(HEADER_BYTES + SALT_BYTES + IV_BYTES + ct.length);
+  let o = 0;
+  packed.set(header, o); o += HEADER_BYTES;
+  packed.set(salt, o);   o += SALT_BYTES;
+  packed.set(iv, o);     o += IV_BYTES;
+  packed.set(ct, o);
+  return { blob: bytesToBase64(packed), iterations };
+}
+
+async function decryptText(packedBase64, password) {
+  let data;
+  try { data = base64ToBytes(packedBase64); }
+  catch { throw new Error("Not valid encrypted text."); }
+
+  if (data.length < HEADER_BYTES + SALT_BYTES + IV_BYTES + 16) {
+    throw new Error("The encrypted text looks incomplete.");
+  }
+  const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  if (data[0] !== VERSION) throw new Error("Unsupported format.");
+  const iterations = view.getUint32(1, false);
+
+  let o = HEADER_BYTES;
+  const salt = data.subarray(o, o + SALT_BYTES); o += SALT_BYTES;
+  const iv = data.subarray(o, o + IV_BYTES);     o += IV_BYTES;
+  const ct = data.subarray(o);
+
+  const key = await deriveKey(password, salt, iterations);
+  try {
+    const buf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
+    return new TextDecoder().decode(buf);
+  } catch {
+    throw new Error("Wrong cipher, or the text was tampered with.");
+  }
+}
+
+/* ============================================================
+   UI
+   ============================================================ */
+const $ = (id) => document.getElementById(id);
+const app = document.querySelector(".app");
+
+/* ---- Theme ---- */
+(function initTheme() {
+  let saved = null;
+  try { saved = localStorage.getItem("riddler-theme"); } catch (e) {}
+  const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const theme = saved || (prefersDark ? "dark" : "light");
+  document.documentElement.setAttribute("data-theme", theme);
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute("content", theme === "dark" ? "#140e1e" : "#f3f0f7");
+})();
+$("themeBtn").addEventListener("click", () => {
+  const next = document.documentElement.getAttribute("data-theme") === "dark" ? "light" : "dark";
+  document.documentElement.setAttribute("data-theme", next);
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc) tc.setAttribute("content", next === "dark" ? "#140e1e" : "#f3f0f7");
+  try { localStorage.setItem("riddler-theme", next); } catch (e) {}
+});
+
+/* ---- Mode switch ---- */
+function setMode(mode) {
+  app.setAttribute("data-mode", mode);
+  const dec = mode === "decrypt";
+  $("tabDecrypt").setAttribute("aria-selected", String(dec));
+  $("tabEncrypt").setAttribute("aria-selected", String(!dec));
+  $("viewDecrypt").classList.toggle("is-active", dec);
+  $("viewEncrypt").classList.toggle("is-active", !dec);
+  $("copyLabel").textContent = dec ? "Copy password" : "Copy encrypted";
+}
+$("tabDecrypt").addEventListener("click", () => setMode("decrypt"));
+$("tabEncrypt").addEventListener("click", () => setMode("encrypt"));
+
+/* ---- Reveal toggles ---- */
+document.querySelectorAll(".reveal").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const input = $(btn.dataset.target);
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    btn.classList.toggle("is-on", show);
+    btn.setAttribute("aria-label", (show ? "Hide " : "Show ") + (btn.dataset.target.includes("Cipher") ? "cipher" : "password"));
+  });
+});
+
+/* ---- Toasts ---- */
+function toast(message, type) {
+  const wrap = $("toasts");
+  const el = document.createElement("div");
+  el.className = "toast" + (type ? " toast--" + type : "");
+  el.innerHTML = '<span class="toast__dot"></span><span></span>';
+  el.querySelector("span:last-child").textContent = message;
+  wrap.appendChild(el);
+  const life = setTimeout(() => dismiss(), 3200);
+  function dismiss() {
+    clearTimeout(life);
+    el.classList.add("out");
+    el.addEventListener("animationend", () => el.remove(), { once: true });
+  }
+  el.addEventListener("click", dismiss);
+}
+
+/* ---- Busy helper ---- */
+async function withBusy(btn, label, fn) {
+  btn.classList.add("is-loading");
+  btn.disabled = true;
+  const span = btn.querySelector("span");
+  const original = span ? span.textContent : "";
+  if (span) span.textContent = label;
+  try { return await fn(); }
+  finally {
+    btn.classList.remove("is-loading");
+    btn.disabled = false;
+    if (span) span.textContent = original;
+  }
+}
+
+/* ---- Decrypt ---- */
+async function runDecrypt() {
+  const cipher = $("decCipher").value;
+  const blob = $("decBlob").value.trim();
+  if (!cipher) { toast("Enter your cipher key first.", "error"); $("decCipher").focus(); return; }
+  if (!blob)   { toast("Paste the encrypted text.", "error"); $("decBlob").focus(); return; }
+
+  try {
+    const plain = await withBusy($("decAction"), "Decrypting…", () => decryptText(blob, cipher));
+    const out = $("decOut");
+    out.value = plain;
+    out.type = "password";
+    const rev = document.querySelector('.reveal[data-target="decOut"]');
+    if (rev) rev.classList.remove("is-on");
+    $("decResult").hidden = false;
+    toast("Unlocked.", "success");
+  } catch (err) {
+    $("decResult").hidden = true;
+    $("decOut").value = "";
+    toast(err.message || "Couldn't decrypt.", "error");
+  }
+}
+
+/* ---- Encrypt ---- */
+async function runEncrypt() {
+  const secret = $("encPw").value;
+  const cipher = $("encCipher").value;
+  if (!secret) { toast("Enter the secret you want to protect.", "error"); $("encPw").focus(); return; }
+  if (!cipher) { toast("Choose a cipher key.", "error"); $("encCipher").focus(); return; }
+
+  try {
+    const { blob, iterations } = await withBusy($("encAction"), "Encrypting…", () => encryptText(secret, cipher));
+    $("encOut").value = blob;
+    $("encMeta").innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' +
+      'Locked with AES‑256‑GCM · ' + iterations.toLocaleString() + ' PBKDF2 rounds';
+    $("encResult").hidden = false;
+    toast("Encrypted.", "success");
+  } catch (err) {
+    toast(err.message || "Couldn't encrypt.", "error");
+  }
+}
+
+$("decAction").addEventListener("click", runDecrypt);
+$("encAction").addEventListener("click", runEncrypt);
+
+/* Enter-to-run on single-line fields */
+["decCipher", "encPw", "encCipher"].forEach((id) => {
+  $(id).addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      (app.getAttribute("data-mode") === "decrypt" ? runDecrypt : runEncrypt)();
+    }
+  });
+});
+
+/* ---- Copy ---- */
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      const ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+    return true;
+  } catch { return false; }
+}
+$("copyBtn").addEventListener("click", async () => {
+  const dec = app.getAttribute("data-mode") === "decrypt";
+  const val = dec ? $("decOut").value : $("encOut").value;
+  if (!val) { toast(dec ? "Nothing decrypted yet." : "Nothing encrypted yet."); return; }
+  const ok = await copyText(val);
+  toast(ok ? "Copied to clipboard." : "Couldn't copy — select and copy manually.", ok ? "success" : "error");
+});
+
+/* ---- Reset ---- */
+$("resetBtn").addEventListener("click", () => {
+  ["decCipher", "decBlob", "decOut", "encPw", "encCipher", "encOut"].forEach((id) => ($(id).value = ""));
+  $("decResult").hidden = true;
+  $("encResult").hidden = true;
+  $("encMeta").textContent = "";
+  document.querySelectorAll(".reveal").forEach((b) => {
+    b.classList.remove("is-on");
+    const inp = $(b.dataset.target);
+    if (inp) inp.type = "password";
+  });
+  toast("Cleared.");
+});
+
+/* ---- Secure-context guard + prewarm ---- */
+(function boot() {
+  const ok = window.isSecureContext && window.crypto && crypto.subtle;
+  if (!ok) {
+    $("secureNotice").hidden = false;
+    $("decAction").disabled = true;
+    $("encAction").disabled = true;
+    return;
+  }
+  // Pre-run the device benchmark during idle time so the first encrypt is snappy.
+  const warm = () => calibrateIterations().catch(() => {});
+  if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 2000 });
+  else setTimeout(warm, 1200);
+})();
+
+setMode("decrypt");
+
+/* ---- PWA: install prompt (Android / desktop Chrome & Edge) ---- */
+let deferredPrompt = null;
+const installBtn = $("installBtn");
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredPrompt = e;
+  if (installBtn) installBtn.hidden = false;
+});
+if (installBtn) {
+  installBtn.addEventListener("click", async () => {
+    if (!deferredPrompt) return;
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    installBtn.hidden = true;
+    if (outcome === "accepted") toast("Installing Riddler…", "success");
+  });
+}
+window.addEventListener("appinstalled", () => {
+  deferredPrompt = null;
+  if (installBtn) installBtn.hidden = true;
+  toast("Riddler installed.", "success");
+});
+
+/* ---- PWA: service worker (relative path -> scoped to this folder) ---- */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("service-worker.js").catch(() => {});
+  });
+}
+</script>
+</body>
+</html>
